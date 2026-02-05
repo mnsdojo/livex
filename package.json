@@ -1,0 +1,15 @@
+{
+  "name": "livex",
+  "module": "index.ts",
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "bin": {
+    "livex": "./index.ts"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "private": true,
+  "type": "module"
+}
