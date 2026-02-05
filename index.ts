@@ -6,6 +6,28 @@ import { Watcher } from "./watcher";
 import type { ServerWebSocket } from "bun";
 import { spawn } from "child_process";
 
+let reloadTimer: Timer | null = null;
+const RELOAD_DEBOUNCE_MS = 150;
+
+function reloadServer() {
+  if (reloadTimer) clearTimeout(reloadTimer);
+  reloadTimer = setTimeout(() => {
+    for (const ws of clients) {
+      ws.send("reload");
+    }
+  }, RELOAD_DEBOUNCE_MS);
+}
+function getContentType(filePath: string) {
+  if (filePath.endsWith(".html")) return "text/html";
+  if (filePath.endsWith(".css")) return "text/css";
+  if (filePath.endsWith(".js")) return "application/javascript";
+  if (filePath.endsWith(".json")) return "application/json";
+  if (filePath.endsWith(".png")) return "image/png";
+  if (filePath.endsWith(".jpg") || filePath.endsWith(".jpeg"))
+    return "image/jpeg";
+  if (filePath.endsWith(".svg")) return "image/svg+xml";
+  return "application/octet-stream";
+}
 function openInBrowser(url: string) {
   const platform = process.platform;
   if (platform === "darwin") {
@@ -50,9 +72,7 @@ watcher.on("change", (file: string) => {
   if (file.includes("node_modules") || file.includes(".git")) return;
 
   if (!file.match(/\.(html|css|js)$/)) return;
-  for (const ws of clients) {
-    ws.send("reload");
-  }
+  reloadServer();
 });
 
 Bun.serve({
@@ -92,8 +112,11 @@ Bun.serve({
       });
     }
 
-    // other files (css, js, images, etc.)
-    return new Response(fs.readFileSync(resolvedPath));
+    return new Response(fs.readFileSync(resolvedPath), {
+      headers: {
+        "Content-Type": getContentType(resolvedPath),
+      },
+    });
   },
   websocket: {
     open(ws) {
@@ -114,11 +137,9 @@ process.on("SIGINT", () => {
   watcher.stop();
   process.exit(0);
 });
-console.log("");
-console.log("Livex started");
-console.log("Watching:", rootDir);
-console.log(`http://localhost:${port}`);
-console.log("");
+console.log(`livex running at http://localhost:${port}`);
+console.log(`watching ${rootDir}`);
+console.log("press r to reload, ctrl+c to exit");
 
 if (shouldOpen) {
   openInBrowser(`http://localhost:${port}`);
@@ -133,8 +154,7 @@ process.stdin.on("data", (key) => {
   }
   if (key === "r") {
     console.log("🔄 Manual reload (r pressed)");
-    for (const ws of clients) {
-      ws.send("reload");
-    }
+
+    reloadServer();
   }
 });
